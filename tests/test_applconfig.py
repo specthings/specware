@@ -1013,6 +1013,8 @@ description m
  * @defgroup RTEMSApplConfig Application Configuration Options
  *
  * @ingroup RTEMSAPI
+ *
+ * @brief This group contains the application configuration options.
  */
 
 /* Generated from spec:/g */
@@ -1022,7 +1024,7 @@ description m
  *
  * @ingroup RTEMSApplConfig
  *
- * description
+ * @brief description
  *
  * @{
  */

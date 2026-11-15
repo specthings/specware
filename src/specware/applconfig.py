@@ -189,7 +189,7 @@ class _DoxygenContentAdaptor(_ContentAdaptor):
         add_item_marker(self.content, self.item_marker, group)
         with self.content.defgroup_block(identifier, name):
             self.content.add("@ingroup RTEMSApplConfig")
-            self.content.wrap(description)
+            self.content.add_brief_description(description)
             self.content.add("@{")
 
     def add_option(self, item: Item, name: str,
@@ -467,6 +467,8 @@ def generate_application_configuration(
     with doxygen_content.content.defgroup_block(
             "RTEMSApplConfig", "Application Configuration Options"):
         doxygen_content.content.add("@ingroup RTEMSAPI")
+        doxygen_content.content.add_brief_description(
+            "This group contains the application configuration options.")
     for group_config in config["groups"]:
         group = item_cache[group_config["uid"]]
         assert group.type == "interface/appl-config-group"
