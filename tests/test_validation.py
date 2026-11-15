@@ -33,6 +33,7 @@ from specware import (augment_with_test_case_links, CContent,
                       generate_validation, get_affected_targets,
                       SpecWareTypeProvider, TransitionMap)
 from specware.contentc import OptionExpressions
+from specware.validation import _ActionRequirementTestItem
 
 from .conftest import code_context, OPTION_EXPRESSIONS
 from .util import create_item_cache, get_and_clear_log
@@ -1407,6 +1408,8 @@ static void Rtm_Cleanup( void )
 /**
  * @defgroup Rpr spec:/rpr
  *
+ * @brief This group contains the runtime measurement request.
+ *
  * @{
  */
 
@@ -1467,6 +1470,8 @@ static void Rpr_Cleanup( void )
 #if defined(FOOBAR)
 /**
  * @defgroup Rpr2 spec:/rpr2
+ *
+ * @brief This group contains the runtime measurement request.
  *
  * @{
  */
@@ -3587,6 +3592,8 @@ def test_validation_representatives(tmpdir):
  *
  * @ingroup Ts
  *
+ * @brief Tests the action requirement.
+ *
  * @{
  */
 
@@ -4427,3 +4434,39 @@ def test_validation_representatives_without_product():
 
   return count - 1;
 """ in str(content)
+
+
+def _brief_of_action(item_cache, uid, test_brief, functions):
+    for name in functions:
+        _add_item(item_cache, f"/{name}", {
+            "enabled-by": True,
+            "links": [],
+            "name": name
+        }, "interface/function")
+    item = _add_item(
+        item_cache, uid, {
+            "links": [{
+                "role": "interface-function",
+                "uid": f"/{name}"
+            } for name in functions],
+            "enabled-by":
+            True,
+            "post-conditions": [],
+            "pre-conditions": [],
+            "test-brief":
+            test_brief
+        }, "requirement/functional/action")
+    item_cache.initialize_links(list(item_cache.keys()))
+    return _ActionRequirementTestItem(item).brief
+
+
+def test_action_requirement_test_brief():
+    item_cache = EmptyItemCache(SpecWareTypeProvider({}))
+    assert _brief_of_action(item_cache, "/a", "Brief.", []) == "Brief."
+    assert _brief_of_action(item_cache, "/b", None,
+                            []) == "Tests the action requirement."
+    assert _brief_of_action(item_cache, "/c", None,
+                            ["f"]) == "Tests the action requirement of f()."
+    assert _brief_of_action(
+        item_cache, "/d", None,
+        ["g", "h", "i"]) == "Tests the action requirement of g(), h() and i()."

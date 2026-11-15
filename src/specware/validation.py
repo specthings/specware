@@ -907,6 +907,26 @@ class _ActionRequirementTestItem(_TestItem):
                 for state in condition["states"]:
                     _check_state(item, kind, condition, state)
 
+    @property
+    def brief(self) -> str:
+        """
+        Is the substituted brief description.
+
+        Without a test brief, the brief names the functions of the action
+        requirement.
+        """
+        if self["test-brief"] is not None:
+            return super().brief
+        names = [
+            self.substitute_text(f"${{{parent.uid}:/name}}")
+            for parent in self.item.parents("interface-function")
+        ]
+        if not names:
+            return "Tests the action requirement."
+        if len(names) > 1:
+            names = [", ".join(names[:-1]), names[-1]]
+        return f"Tests the action requirement of {' and '.join(names)}."
+
     def _add_pre_condition_descriptions(self, content: CContent) -> None:
         for condition in self["pre-conditions"]:
             content.add("static const char * const "
@@ -1623,6 +1643,8 @@ class _RuntimeMeasurementTestItem(_TestItem):
                 content.add(if_exp)
                 content.gap = False
             with content.defgroup_block(item.ident, item.spec):
+                content.add_brief_description(
+                    "This group contains the runtime measurement request.")
                 content.add("@{")
             self.add_support_method_call(requests, prepare)
             name = req.add_support_method(content, "test-prepare", "Prepare")
