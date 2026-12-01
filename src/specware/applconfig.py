@@ -83,11 +83,13 @@ class _ContentAdaptor:
         """ Substitute the optional text using the item mapper. """
         return self.mapper.substitute(text)
 
-    def add_group(self, group: Item, name: str, description: str) -> None:
+    def add_group(self, group: Item, name: str, brief: Optional[str],
+                  description: str) -> None:
         """ Add the option group. """
         self.content.add_automatically_generated_warning()
         add_item_marker(self.content, self.item_marker, group)
         self.content.add_header(name, level=self.content.section_level)
+        self.content.add(brief)
         self.content.add(description)
 
     def _add_topic(self,
@@ -184,12 +186,17 @@ class _DoxygenContentAdaptor(_ContentAdaptor):
         self._notes = ""
         self._description = ""
 
-    def add_group(self, group: Item, name: str, description: str) -> None:
+    def add_group(self, group: Item, name: str, brief: Optional[str],
+                  description: str) -> None:
         identifier = f"RTEMSApplConfig{name.replace(' ', '')}"
         add_item_marker(self.content, self.item_marker, group)
         with self.content.defgroup_block(identifier, name):
             self.content.add("@ingroup RTEMSApplConfig")
-            self.content.add_brief_description(description)
+            if brief:
+                self.content.add_brief_description(brief)
+                self.content.wrap(description)
+            else:
+                self.content.add_brief_description(description)
             self.content.add("@{")
 
     def add_option(self, item: Item, name: str,
@@ -300,8 +307,15 @@ def document_option(content: TextContent, mapper: ItemMapper, item: Item,
 def _generate(group: Item, options: dict[str, Item], enabled_set: EnabledSet,
               content: _ContentAdaptor) -> None:
     content.register_license_and_copyrights_of_item(group)
+    brief = group.get("brief", None)
+    description = group["description"].strip()
+    if not brief and "\n\n" in description:
+        raise ValueError(f"the application configuration group '{group.uid}' "
+                         "shall have a brief description since its "
+                         "description has more than one paragraph")
     content.add_group(group, group["name"],
-                      content.substitute(group["description"]))
+                      content.substitute(brief) if brief else None,
+                      content.substitute(description))
     for item in sorted(options.values(), key=lambda x: x["name"]):
         content.mapper.item = item
         content.register_license_and_copyrights_of_item(item)

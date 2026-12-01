@@ -1376,3 +1376,66 @@ def test_reference_url_of_inline_item(tmpdir):
 
 
 # REUSE-IgnoreEnd
+
+
+def test_group_brief(tmpdir):
+    item_cache = create_item_cache(tmpdir, "spec-applconfig")
+    doxygen_h = os.path.join(tmpdir, "brief.h")
+    g_rst = os.path.join(tmpdir, "brief.rst")
+    applconfig_config = {
+        "enabled-source": ["X"],
+        "enabled-documentation": ["X"],
+        "doxygen-target": doxygen_h,
+        "groups": [{
+            "uid": "/g-brief",
+            "target": g_rst
+        }]
+    }
+    generate_application_configuration(applconfig_config, [], item_cache,
+                                       _SPHINX_MAPPER, _SPHINX_CONTENT,
+                                       code_context())
+
+    with open(doxygen_h, "r") as src:
+        assert """ * @defgroup RTEMSApplConfigbriefgroup brief group
+ *
+ * @ingroup RTEMSApplConfig
+ *
+ * @brief brief
+ *
+ * description 1
+ *
+ * description 2
+ *
+ * @{
+""" in src.read()
+    with open(g_rst, "r") as src:
+        assert """brief group
+###########
+
+brief
+
+description 1
+
+description 2
+""" in src.read()
+
+
+def test_group_paragraphs_without_brief(tmpdir):
+    item_cache = create_item_cache(tmpdir, "spec-applconfig")
+    applconfig_config = {
+        "enabled-source": ["X"],
+        "enabled-documentation": ["X"],
+        "doxygen-target":
+        os.path.join(tmpdir, "paragraphs.h"),
+        "groups": [{
+            "uid": "/g-paragraphs",
+            "target": os.path.join(tmpdir, "paragraphs.rst")
+        }]
+    }
+    match = ("the application configuration group '/g-paragraphs' shall have "
+             "a brief description since its description has more than one "
+             "paragraph")
+    with pytest.raises(ValueError, match=match):
+        generate_application_configuration(applconfig_config, [], item_cache,
+                                           _SPHINX_MAPPER, _SPHINX_CONTENT,
+                                           code_context())

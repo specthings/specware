@@ -14,9 +14,17 @@ spec-example: null
 spec-info:
   dict:
     attributes:
+      brief:
+        description: |
+          It shall be the brief description of the application configuration
+          group. If the attribute is not present or the value is null, then the
+          description is the brief description.
+        spec-type: interface-brief
       description:
         description: |
           It shall be the description of the application configuration group.
+          If the brief description is not present and the description has
+          more than one paragraph, then an export of the group is an error.
         spec-type: myst
       name:
         description: |
@@ -28,7 +36,10 @@ spec-info:
         spec-type: requirement-text
     description: |
       This set of attributes specifies an application configuration group.
-    mandatory-attributes: all
+    mandatory-attributes:
+    - description
+    - name
+    - text
 spec-name: Application Configuration Group Item Type
 spec-type: appl-config-group
 type: spec
