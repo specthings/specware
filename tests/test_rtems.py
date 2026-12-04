@@ -24,10 +24,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+from pathlib import Path
+
 import pytest
 
 from specitems import (EmptyItemCache, Item, ItemCache, ItemSelection,
-                       create_unique_link)
+                       create_unique_link, update_inspection_subjects)
 
 from specware import (
     SpecWareTypeProvider, augment_with_test_case_links,
@@ -36,8 +38,8 @@ from specware import (
     gather_benchmarks_and_test_suites, get_benchmark_and_test_suite_items,
     get_items_by_type_map, get_constraint_items, get_interface_items,
     get_interface_and_requirement_items, get_requirement_items,
-    get_validation_items, is_export_affected, is_pre_qualified,
-    is_validation_by_test, recursive_is_enabled, validate)
+    get_validation_items, inspection_problems, is_export_affected,
+    is_pre_qualified, is_validation_by_test, recursive_is_enabled, validate)
 
 from .util import create_item_cache
 
@@ -519,6 +521,87 @@ def test_validate(tmpdir):
                        match=("/if/header-empty container member "
                               "/orphan has no validated status")):
         validate(root, _validate)
+
+
+def _add_validation(item_cache, uid, method, links):
+    item_cache.add_item(
+        uid, {
+            "SPDX-License-Identifier": "CC-BY-SA-4.0 OR BSD-2-Clause",
+            "copyrights": ["Copyright (C) 2026 embedded brains GmbH & Co. KG"],
+            "enabled-by": True,
+            "links": [{
+                "role": "validation",
+                "uid": "/req/window-unsigned"
+            }] + links,
+            "method": method,
+            "text": "Text.",
+            "type": "validation"
+        })
+
+
+def test_validate_inspection_subjects(tmpdir):
+    item_cache = create_item_cache(tmpdir, ["spec-rtems", "spec-rtems-2"])
+    source = Path(tmpdir) / "source"
+    source.mkdir()
+    (source / "a.c").write_text("a\n", encoding="utf-8")
+    item_cache.add_item(
+        "/ref/source", {
+            "SPDX-License-Identifier": "CC-BY-SA-4.0 OR BSD-2-Clause",
+            "copyrights": ["Copyright (C) 2026 embedded brains GmbH & Co. KG"],
+            "enabled-by": True,
+            "links": [],
+            "reference-type": "misc",
+            "title": "Source",
+            "type": "reference",
+            "work-hash": None,
+            "work-url": None
+        })
+    _add_validation(item_cache, "/val/inspected", "by-inspection", [{
+        "role":
+        "inspection-subject",
+        "scopes": [{
+            "anchor": "line",
+            "file": "a.c",
+            "hash": None,
+            "ranges": None,
+            "scope": "file"
+        }],
+        "uid":
+        "/ref/source"
+    }])
+    _add_validation(item_cache, "/val/analysed", "by-analysis", [])
+
+    def _directory_of(target):
+        return str(source) if target.uid == "/ref/source" else None
+
+    inspected = item_cache["/val/inspected"]
+    update_inspection_subjects(inspected, _directory_of, False)
+    root = item_cache["/req/root"]
+    validate(root, _validate, _directory_of)
+    assert inspected.view["validated"]
+    assert inspection_problems(inspected) == []
+    assert item_cache["/val/analysed"].view["validated"]
+    assert inspection_problems(item_cache["/val/analysed"]) == []
+    newlib = item_cache["/val/disable-newlib-reentrancy"]
+    assert not newlib.view["validated"]
+    assert inspection_problems(newlib) == [
+        "/val/disable-newlib-reentrancy has no inspected scope"
+    ]
+    assert inspection_problems(root) == []
+
+    (source / "a.c").write_text("b\n", encoding="utf-8")
+    validate(root, _validate, _directory_of)
+    assert not inspected.view["validated"]
+    assert [
+        problem.split(":")[0] for problem in inspection_problems(inspected)
+    ] == ["STALE /ref/source file a.c"]
+
+    validate(root, _validate)
+    assert not inspected.view["validated"]
+    assert inspection_problems(inspected) == [
+        "NOT CHECKED /ref/source file a.c: the directory of /ref/source is "
+        "not present"
+    ]
 
 
 def _status(item_cache, uid):

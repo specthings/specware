@@ -28,7 +28,8 @@ import itertools
 import re
 from typing import Any, Callable, Iterable
 
-from specitems import (EnabledSet, Item, ItemCache, create_unique_link,
+from specitems import (DirectoryOf, EnabledSet, Item, ItemCache, ScopeState,
+                       check_inspection_subjects, create_unique_link,
                        link_is_enabled, to_iterable)
 
 from .registerblock import get_interface_members
@@ -122,6 +123,15 @@ _VALIDATION_METHOD = {
     "validation/by-inspection": "validation by inspection",
     "validation/by-review-of-design": "validation by review of design",
 }
+
+# A validation of these types is validated only if each scope of its inspection
+# subject links is valid.
+_INSPECTION_SUBJECT_TYPES = ("validation/by-analysis",
+                             "validation/by-inspection",
+                             "validation/by-review-of-design")
+
+# A validation of this type needs at least one inspected scope.
+_INSPECTION_SUBJECT_MANDATORY = "validation/by-inspection"
 
 _CONTAINER_TYPE = ("interface/domain", "interface/header-file",
                    "interface/unspecified-header-file")
@@ -515,6 +525,37 @@ def _validate_errata_group(
     return validated
 
 
+def inspection_problems(item: Item) -> list[str]:
+    """
+    Return the reasons why the inspection subjects of the validated item do
+    not validate it.
+
+    The list is empty for an item which has no inspection subject check.
+    """
+    results = item.view.get("inspection-subjects")
+    if results is None:
+        return []
+    problems = [
+        str(result) for result in results if result.state != ScopeState.VALID
+    ]
+    if not results and item.type == _INSPECTION_SUBJECT_MANDATORY:
+        problems.append(f"{item.uid} has no inspected scope")
+    return problems
+
+
+def _check_inspection_subjects(item: Item, validated: bool,
+                               directory_of: DirectoryOf) -> bool:
+    if item.type not in _INSPECTION_SUBJECT_TYPES:
+        return validated
+    item.view["inspection-subjects"] = check_inspection_subjects(
+        item, directory_of)
+    return validated and not inspection_problems(item)
+
+
+def _no_directory(_target: Item) -> str | None:
+    return None
+
+
 def _validate_tree(item: Item, validator: Callable[[Item, bool], bool],
                    order: tuple[int, ...], related_items: set[Item]) -> bool:
     item.view["order"] = order
@@ -608,14 +649,35 @@ def _check_errata_resolutions(related_items: set[Item]) -> None:
                              "no errata group")
 
 
-def validate(root: Item, validator: Callable[[Item, bool], bool]) -> set[Item]:
+def validate(root: Item,
+             validator: Callable[[Item, bool], bool],
+             directory_of: DirectoryOf = _no_directory) -> set[Item]:
     """
     Validate the item tree starting at the root item.
 
-    Returns the set of items related to the root item.
+    A validation by analysis, by inspection or by review of design is validated
+    only if each scope of its inspection subject links is valid.  A validation
+    by inspection needs at least one scope.  The view of the item records the
+    check result of each scope under the key "inspection-subjects".
+
+    Args:
+        root: The root item of the tree.
+        validator: Returns the validated status of an item.  It gets the item
+            and the validated status which the tree gives.
+        directory_of: Maps the target of an inspection subject link to its
+            directory.  The default maps each target to no directory, so a
+            file scope is not checked.
+
+    Returns:
+        The set of items related to the root item.
     """
+
+    def _validator(item: Item, validated: bool) -> bool:
+        return validator(
+            item, _check_inspection_subjects(item, validated, directory_of))
+
     related_items: set[Item] = set()
-    _validate_tree(root, validator, (0, ), related_items)
+    _validate_tree(root, _validator, (0, ), related_items)
     _check_errata_resolutions(related_items)
     _validate_containers(root)
     _fixup_pre_qualified(

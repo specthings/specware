@@ -34,14 +34,15 @@ from typing import Any, Callable, Optional, Iterable
 from specitems import (COL_SPAN, CommonMarkContent, Item, ItemCache,
                        ItemGetValueContext, ItemMapper, Link, MarkdownContent,
                        ROW_SPAN, SphinxContent, TextContent,
-                       get_reference_work, yield_tasks)
+                       get_reference_work, reference_directories, yield_tasks)
 
 from specware import (exit_on_config_file_error, open_tree,
                       augment_with_test_case_links, augment_with_test_links,
                       gather_api_items, gather_build_files,
                       get_register_bits_run, get_register_block_layout,
-                      get_register_member_name, recursive_is_enabled,
-                      Transition, TransitionMap, validate)
+                      get_register_member_name, inspection_problems,
+                      recursive_is_enabled, Transition, TransitionMap,
+                      validate)
 
 _DOC_FORMAT = {
     "commonmark": CommonMarkContent,
@@ -135,6 +136,8 @@ def _visit_item(item: Item, mapper: ItemMapper, level: int,
     role_info = _link_info(link)
     print(
         f"{'  ' * level}{item.uid} (type={item.type}{role_info}{_info(item)})")
+    for problem in inspection_problems(item):
+        print(f"{'  ' * (level + 1)}{problem}")
     _substitute(item, mapper, "", item.data)
     return True
 
@@ -722,10 +725,15 @@ def cliview(argv: list[str] = sys.argv):
             args.config_file, recursive_is_enabled,
             args.enabled.split(",") if args.enabled else []) as (config,
                                                                  item_cache,
-                                                                 _):
+                                                                 directory):
         augment_with_test_links(item_cache)
         augment_with_test_case_links(item_cache)
         root = item_cache["/req/root"]
+        validate_tree = functools.partial(validate,
+                                          root,
+                                          _validate,
+                                          directory_of=reference_directories(
+                                              config, directory))
         mapper = ItemMapper(root)
         _prepare_mapper(mapper)
         # The view writes to the standard output, so its content states no
@@ -748,19 +756,19 @@ def cliview(argv: list[str] = sys.argv):
         elif args.filter == "action-stats":
             _action_stats(item_cache)
         elif args.filter == "orphan":
-            validate(root, _validate)
+            validate_tree()
             for item in item_cache.values():
                 if item["type"] in ["build", "spec"]:
                     continue
                 if item.enabled and "validated" not in item.view:
                     print(item.uid)
         elif args.filter == "no-validation":
-            validate(root, _validate)
+            validate_tree()
             _no_validation(root, [])
         elif args.filter == "no-enforcement":
             _no_enforcement(item_cache)
         elif args.filter == "api":
-            validate(root, _validate)
+            validate_tree()
             _list_api(item_cache)
         elif args.filter == "registers":
             _registers(item_cache, args.UIDs)
@@ -774,5 +782,5 @@ def cliview(argv: list[str] = sys.argv):
                 for name in gather_build_files(task, item_cache, False):
                     print(name)
         else:
-            validate(root, _validate)
+            validate_tree()
             _view(root, mapper, 0, None, args.validated)

@@ -411,6 +411,52 @@ def test_cliview_registers(tmpdir, capsys):
     assert capsys.readouterr().out == REGISTERS
 
 
+def _create_view_inspection_yml(tmpdir, directories):
+    base = Path(__file__).parent.absolute()
+    config_file = Path(tmpdir) / "view-inspection.yml"
+    with open(config_file, "w", encoding="utf-8") as out:
+        out.write(f"""SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+item-cache:
+  cache-directory: cache
+  paths:
+  - {base / "spec-view-inspection"}
+  resolve-proxies: true
+links: []
+{directories}tasks: []
+type: tool-config
+""")
+    return str(config_file)
+
+
+VIEW_INSPECTION = """/req/root (type=requirement/non-functional/design, not-validated)
+  /val/inspected (type=validation/by-inspection, role=validation, \
+not-validated)
+    {}
+  /val/missing (type=validation/by-inspection, role=validation, \
+not-validated)
+    /val/missing has no inspected scope
+"""
+
+
+def test_cliview_inspection(tmpdir, capsys):
+    base = Path(__file__).parent.absolute()
+    config_file = _create_view_inspection_yml(
+        tmpdir, f"""reference-directories:
+  /ref/source: {base / "inspection-source"}
+""")
+    cliview(["command", "--config-file", config_file])
+    assert capsys.readouterr().out == VIEW_INSPECTION.format(
+        "NOT BASELINED /ref/source file a.c: no digest is recorded")
+    config_file = _create_view_inspection_yml(tmpdir, "")
+    cliview(["command", "--config-file", config_file, "--validated=no"])
+    assert capsys.readouterr().out == VIEW_INSPECTION.format(
+        "NOT CHECKED /ref/source file a.c: the directory of /ref/source is "
+        "not present")
+
+
 def _create_view_host_yml(tmpdir):
     base = Path(__file__).parent.absolute()
     config_file = Path(tmpdir) / "view-host.yml"

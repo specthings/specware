@@ -1,0 +1,19 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links:
+- role: validation
+  uid: ../req/root
+- role: inspection-subject
+  scopes:
+  - anchor: line
+    file: a.c
+    hash: null
+    ranges: null
+    scope: file
+  uid: ../ref/source
+method: by-inspection
+text: |
+  The inspection shows that the source implements the requirement.
+type: validation
