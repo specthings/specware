@@ -28,9 +28,9 @@ import itertools
 import re
 from typing import Any, Callable, Iterable
 
-from specitems import (DirectoryOf, EnabledSet, Item, ItemCache, ScopeState,
-                       check_inspection_subjects, create_unique_link,
-                       link_is_enabled, to_iterable)
+from specitems import (ITEM_DIGEST_EXCLUDED_KEYS, DirectoryOf, EnabledSet,
+                       Item, ItemCache, ScopeState, check_inspection_subjects,
+                       create_unique_link, link_is_enabled, to_iterable)
 
 from .registerblock import get_interface_members
 
@@ -544,11 +544,12 @@ def inspection_problems(item: Item) -> list[str]:
 
 
 def _check_inspection_subjects(item: Item, validated: bool,
-                               directory_of: DirectoryOf) -> bool:
+                               directory_of: DirectoryOf,
+                               excluded_keys: tuple[str, ...]) -> bool:
     if item.type not in _INSPECTION_SUBJECT_TYPES:
         return validated
     item.view["inspection-subjects"] = check_inspection_subjects(
-        item, directory_of)
+        item, directory_of, excluded_keys)
     return validated and not inspection_problems(item)
 
 
@@ -649,9 +650,12 @@ def _check_errata_resolutions(related_items: set[Item]) -> None:
                              "no errata group")
 
 
-def validate(root: Item,
-             validator: Callable[[Item, bool], bool],
-             directory_of: DirectoryOf = _no_directory) -> set[Item]:
+def validate(
+        root: Item,
+        validator: Callable[[Item, bool], bool],
+        directory_of: DirectoryOf = _no_directory,
+        excluded_keys: tuple[str,
+                             ...] = ITEM_DIGEST_EXCLUDED_KEYS) -> set[Item]:
     """
     Validate the item tree starting at the root item.
 
@@ -667,6 +671,8 @@ def validate(root: Item,
         directory_of: Maps the target of an inspection subject link to its
             directory.  The default maps each target to no directory, so a
             file scope is not checked.
+        excluded_keys: The item data keys which the digest of an item scope
+            does not cover.
 
     Returns:
         The set of items related to the root item.
@@ -674,7 +680,9 @@ def validate(root: Item,
 
     def _validator(item: Item, validated: bool) -> bool:
         return validator(
-            item, _check_inspection_subjects(item, validated, directory_of))
+            item,
+            _check_inspection_subjects(item, validated, directory_of,
+                                       excluded_keys))
 
     related_items: set[Item] = set()
     _validate_tree(root, _validator, (0, ), related_items)

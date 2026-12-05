@@ -604,6 +604,46 @@ def test_validate_inspection_subjects(tmpdir):
     ]
 
 
+def test_validate_inspection_excluded_keys(tmpdir):
+    item_cache = create_item_cache(tmpdir, ["spec-rtems", "spec-rtems-2"])
+    item_cache.add_item(
+        "/ref/document", {
+            "SPDX-License-Identifier": "CC-BY-SA-4.0 OR BSD-2-Clause",
+            "copyrights": ["Copyright (C) 2026 embedded brains GmbH & Co. KG"],
+            "enabled-by": True,
+            "links": [],
+            "reference-type": "misc",
+            "title": "Document",
+            "type": "reference",
+            "work-hash": None,
+            "work-url": None
+        })
+    _add_validation(item_cache, "/val/inspected", "by-inspection",
+                    [{
+                        "role": "inspection-subject",
+                        "scopes": [{
+                            "hash": None,
+                            "scope": "item"
+                        }],
+                        "uid": "/ref/document"
+                    }])
+    inspected = item_cache["/val/inspected"]
+    update_inspection_subjects(inspected, _no_directory, False)
+    item_cache["/ref/document"].data["x"] = "y"
+    root = item_cache["/req/root"]
+    validate(root, _validate)
+    assert not inspected.view["validated"]
+    validate(root,
+             _validate,
+             excluded_keys=("SPDX-License-Identifier", "copyrights", "x"))
+    assert inspected.view["validated"]
+    assert inspection_problems(inspected) == []
+
+
+def _no_directory(_target):
+    return None
+
+
 def _status(item_cache, uid):
     item = item_cache[uid]
     return (item.view["validated"], item.view["validation-dependencies"])
