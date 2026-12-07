@@ -1,0 +1,16 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links:
+- field: author
+  role: reference-contributor
+  uid: ../contributor/person
+- field: author
+  role: reference-contributor
+  uid: ../contributor/organization
+reference-type: manual
+title: B Manual
+type: reference
+work-hash: null
+work-url: doc/manual.pdf

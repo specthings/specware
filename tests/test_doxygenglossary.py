@@ -78,7 +78,7 @@ def test_doxygen_glossary(tmpdir):
  */
 
 /*
- * Copyright (C) 2026 embedded brains GmbH & Co. KG
+ * Copyright (C) 2025, 2026 embedded brains GmbH & Co. KG
  *
 {_BSD_2_CLAUSE}
  */
@@ -99,8 +99,8 @@ def test_doxygen_glossary(tmpdir):
  *
  * <dt>@anchor GlossaryAPI API</dt>
  * <dd>
- * This term is an acronym for Application Programming Interface, see [*The
- * Document 2026*].
+ * This term is an acronym for Application Programming Interface, see [@ref
+ * GlossaryRefDoc "The Document 2026"].
  * </dd>
  *
  * <dt>@anchor GlossarySubBody Sub - body</dt>
@@ -110,7 +110,42 @@ def test_doxygen_glossary(tmpdir):
  * GlossaryAQuotedTermWithANameWhichIsLongEnoughToWrap
  * "a \\"quoted\\" term with a name which is long enough to wrap".
  *
- * The standard *The Document 2026*.
+ * The standard @ref GlossaryRefDoc "The Document 2026".  See also [@ref
+ * GlossaryRefPaper
+ * "A \\"Paper\\" with a Title Which Is Long Enough to Reach the End of a Line"],
+ * [@ref GlossaryRefManual "B Manual"], [@ref GlossaryRefNote "C Note"] and
+ * [@ref GlossaryRefAnonymous "D Anonymous"].
+ * </dd>
+ *
+ * </dl>
+ *
+ * @section GlossaryReferences References
+ *
+ * <dl>
+ *
+ * <dt>@anchor GlossaryRefPaper A "Paper" with a Title Which Is Long Enough to Reach the End of a Line</dt>
+ * <dd>
+ * Author, First; Author, Second, 2025.  <https://example.org/paper.pdf>
+ * </dd>
+ *
+ * <dt>@anchor GlossaryRefManual B Manual</dt>
+ * <dd>
+ * Author, Single; The Institute.
+ * </dd>
+ *
+ * <dt>@anchor GlossaryRefNote C Note</dt>
+ * <dd>
+ * Author, Note, 2020.
+ * </dd>
+ *
+ * <dt>@anchor GlossaryRefAnonymous D Anonymous</dt>
+ * <dd>
+ * <https://example.org/anonymous>
+ * </dd>
+ *
+ * <dt>@anchor GlossaryRefDoc The Document 2026</dt>
+ * <dd>
+ * The Organization, 2026.
  * </dd>
  *
  * </dl>
@@ -127,6 +162,7 @@ def test_doxygen_glossary_affected(tmpdir):
     item_cache = create_item_cache(tmpdir, "spec-doxygen-glossary")
     config = DoxygenGlossaryConfig(groups=["/glossary/general"])
     assert is_doxygen_glossary_affected(config, item_cache, {"/glossary/body"})
+    assert is_doxygen_glossary_affected(config, item_cache, {"/ref/paper"})
     assert not is_doxygen_glossary_affected(config, item_cache,
                                             {"/glossary/outside"})
     assert not is_doxygen_glossary_affected(config, item_cache, set())

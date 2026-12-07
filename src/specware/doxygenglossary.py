@@ -28,8 +28,9 @@ import dataclasses
 from pathlib import Path
 from typing import Optional
 
-from specitems import (ClangFormatter, ContentContext, Item, ItemCache,
-                       ItemGetValueContext, ItemMapper, augment_glossary_terms,
+from specitems import (BibTeXCitationProvider, BibTeXName, ClangFormatter,
+                       ContentContext, Item, ItemCache, ItemGetValueContext,
+                       ItemMapper, MarkdownMapper, augment_glossary_terms,
                        get_value_plural, to_camel_case)
 
 from .applconfig import add_doxygen_get_values
@@ -68,15 +69,22 @@ def is_doxygen_glossary_affected(config: DoxygenGlossaryConfig,
                                  item_cache: ItemCache,
                                  uids: set[str]) -> bool:
     """
-    Return true, if the page of the Doxygen glossary task defines a term
-    specified by the UIDs, otherwise false.
+    Return true, if the page of the Doxygen glossary task defines a term or
+    cites a reference specified by the UIDs, otherwise false.
 
     Args:
         config: The Doxygen glossary configuration.
         item_cache: The item cache containing the glossary groups and terms.
         uids: The UIDs of the items which changed.
     """
-    return not uids.isdisjoint(_get_terms(config, item_cache))
+    terms = _get_terms(config, item_cache)
+    if not uids.isdisjoint(terms):
+        return True
+    mapper = _GlossaryMapper(next(iter(item_cache.values())), config.page_name,
+                             terms)
+    for term in terms.values():
+        mapper.substitute(term["text"], term)
+    return not uids.isdisjoint(mapper.references)
 
 
 # Doxygen drops the line break in the text of a reference, so the text of a
@@ -88,34 +96,74 @@ def _link_text(text: str) -> str:
     return text.replace('"', '\\"').replace(" ", _SPACE)
 
 
-def _get_cite_long(ctx: ItemGetValueContext) -> str:
-    return f"*{ctx.mapper.substitute(ctx.item['title'], ctx.item)}*"
+def _format_names(names: str | list[str] | list[BibTeXName]) -> str:
+    formatted: list[str] = []
+    for name in names if isinstance(names, list) else [names]:
+        if isinstance(name, BibTeXName):
+            if name.is_organization or name.first_name is None:
+                formatted.append(name.name)
+            else:
+                formatted.append(f"{name.name}, {name.first_name}")
+        else:
+            formatted.append(name)
+    return "; ".join(formatted)
 
 
-def _get_cite(ctx: ItemGetValueContext) -> str:
-    return f"[{_get_cite_long(ctx)}]"
+def _get_reference_text(
+        fields: dict[str, str | list[str] | list[BibTeXName]]) -> str:
+    parts: list[str] = []
+    for key in ("author", "organization"):
+        if key in fields:
+            parts.append(_format_names(fields[key]))
+            break
+    if "year" in fields:
+        parts.append(str(fields["year"]))
+    texts = [f"{', '.join(parts)}."] if parts else []
+    url = fields.get("url", None)
+    # A relative URL refers to a document of a package.
+    if isinstance(url, str) and "://" in url:
+        texts.append(f"<{url}>")
+    return "  ".join(texts)
 
 
 class _GlossaryMapper(ItemMapper):
     """
     Maps a glossary term of the page to a reference to its anchor.
 
-    A term outside the page maps to its plain text.
+    A term outside the page maps to its plain text.  A citation maps to a
+    reference to the anchor of its entry in the reference list of the page.
     """
 
     def __init__(self, item: Item, page_name: str, terms: dict[str, Item]):
         super().__init__(item)
         self._page_name = page_name
         self._terms = terms
+        self.references: dict[str, Item] = {}
         add_doxygen_get_values(self)
         self.add_get_value("glossary/term:/term", self._get_term)
         self.add_get_value("glossary/term:/plural", self._get_plural)
-        self.add_get_value("reference:/cite", _get_cite)
-        self.add_get_value("reference:/cite-long", _get_cite_long)
+        self.add_get_value("reference:/cite", self._get_cite)
+        self.add_get_value("reference:/cite-long", self._get_cite_long)
 
     def get_anchor(self, term: Item) -> str:
         """ Get the anchor of the term. """
         return f"{self._page_name}{to_camel_case(term.view['term'])}"
+
+    def get_reference_anchor(self, reference: Item) -> str:
+        """ Get the anchor of the entry of the reference. """
+        return f"{self._page_name}{to_camel_case(reference.uid)}"
+
+    def get_reference_title(self, reference: Item) -> str:
+        """ Get the substituted title of the reference. """
+        return self.substitute(reference["title"], reference)
+
+    def _get_cite_long(self, ctx: ItemGetValueContext) -> str:
+        self.references[ctx.item.uid] = ctx.item
+        title = _link_text(self.get_reference_title(ctx.item))
+        return f"@ref {self.get_reference_anchor(ctx.item)} \"{title}\""
+
+    def _get_cite(self, ctx: ItemGetValueContext) -> str:
+        return f"[{self._get_cite_long(ctx)}]"
 
     def _reference(self, ctx: ItemGetValueContext, text: str) -> str:
         if ctx.item.uid not in self._terms:
@@ -139,7 +187,9 @@ def generate_doxygen_glossary(
 
     The page holds a definition list of the terms of the glossary groups.  The
     list is sorted by the term without regard to case.  Each term has an
-    anchor, and a substituted term of the page refers to it.
+    anchor, and a substituted term of the page refers to it.  A section of the
+    page lists the cited references.  Each reference has an anchor, and a
+    citation of the page refers to it.
 
     Args:
         config: The Doxygen glossary configuration.
@@ -150,6 +200,8 @@ def generate_doxygen_glossary(
     terms = _get_terms(config, item_cache)
     page_name = config.page_name
     mapper = _GlossaryMapper(next(iter(item_cache.values())), page_name, terms)
+    provider = BibTeXCitationProvider(
+        MarkdownMapper(next(iter(item_cache.values())), context))
     content = CContent(context)
     content.add_automatically_generated_warning()
     with content.doxygen_block():
@@ -165,6 +217,22 @@ def generate_doxygen_glossary(
             content.wrap(mapper.substitute(term["text"], term))
             content.append("</dd>")
         content.add("</dl>")
+        if mapper.references:
+            content.add(f"@section {page_name}References References")
+            content.add("<dl>")
+            for reference in sorted(
+                    mapper.references.values(),
+                    key=lambda item: mapper.get_reference_title(item).lower()):
+                content.register_license_and_copyrights_of_item(reference)
+                content.add(
+                    f"<dt>@anchor {mapper.get_reference_anchor(reference)} "
+                    f"{mapper.get_reference_title(reference)}</dt>")
+                content.append("<dd>")
+                content.gap = False
+                text = _get_reference_text(provider.get_fields(reference)[1])
+                content.wrap(text)
+                content.append("</dd>")
+            content.add("</dl>")
     content.prepend_copyrights_and_licenses()
     file_block = ["/**", " * @file", " *"]
     file_block.extend(f" * @ingroup {group}" for group in config.file_ingroups)

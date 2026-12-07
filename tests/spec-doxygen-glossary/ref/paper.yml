@@ -1,0 +1,15 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+author:
+- Author, First
+- Author, Second
+booktitle: The Proceedings
+copyrights:
+- Copyright (C) 2025 embedded brains GmbH & Co. KG
+enabled-by: true
+links: []
+reference-type: inproceedings
+title: 'A "Paper" with a Title Which Is Long Enough to Reach the End of a Line'
+type: reference
+work-hash: null
+work-url: https://example.org/paper.pdf
+year: '2025'

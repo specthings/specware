@@ -11,5 +11,7 @@ text: |
   The body uses an ${api:/term}, two ${api:/plural}, an ${outside:/term} and
   two ${outside:/plural}.  It uses ${quoted:/term}.
 
-  The standard ${../ref/doc:/cite-long}.
+  The standard ${../ref/doc:/cite-long}.  See also ${../ref/paper:/cite},
+  ${../ref/manual:/cite}, ${../ref/note:/cite} and
+  ${../ref/anonymous:/cite}.
 type: glossary
