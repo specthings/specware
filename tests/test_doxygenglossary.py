@@ -92,6 +92,11 @@ def test_doxygen_glossary(tmpdir):
  *
  * <dl>
  *
+ * <dt>@anchor GlossaryAQuotedTermWithANameWhichIsLongEnoughToWrap a "quoted" term with a name which is long enough to wrap</dt>
+ * <dd>
+ * A term with a quote.
+ * </dd>
+ *
  * <dt>@anchor GlossaryAPI API</dt>
  * <dd>
  * This term is an acronym for Application Programming Interface, see [*The
@@ -101,7 +106,9 @@ def test_doxygen_glossary(tmpdir):
  * <dt>@anchor GlossarySubBody Sub - body</dt>
  * <dd>
  * The body uses an @ref GlossaryAPI "API", two @ref GlossaryAPI "APIs", an
- * outside and two outsides.
+ * outside and two outsides.  It uses @ref
+ * GlossaryAQuotedTermWithANameWhichIsLongEnoughToWrap
+ * "a \\"quoted\\" term with a name which is long enough to wrap".
  *
  * The standard *The Document 2026*.
  * </dd>

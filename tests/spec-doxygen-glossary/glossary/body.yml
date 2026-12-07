@@ -9,7 +9,7 @@ links:
 term: body
 text: |
   The body uses an ${api:/term}, two ${api:/plural}, an ${outside:/term} and
-  two ${outside:/plural}.
+  two ${outside:/plural}.  It uses ${quoted:/term}.
 
   The standard ${../ref/doc:/cite-long}.
 type: glossary

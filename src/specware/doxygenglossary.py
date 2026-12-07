@@ -25,6 +25,7 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 import dataclasses
+from pathlib import Path
 from typing import Optional
 
 from specitems import (ClangFormatter, ContentContext, Item, ItemCache,
@@ -78,6 +79,15 @@ def is_doxygen_glossary_affected(config: DoxygenGlossaryConfig,
     return not uids.isdisjoint(_get_terms(config, item_cache))
 
 
+# Doxygen drops the line break in the text of a reference, so the text of a
+# reference uses this character for a space which the wrapping keeps.
+_SPACE = "\x1f"
+
+
+def _link_text(text: str) -> str:
+    return text.replace('"', '\\"').replace(" ", _SPACE)
+
+
 def _get_cite_long(ctx: ItemGetValueContext) -> str:
     return f"*{ctx.mapper.substitute(ctx.item['title'], ctx.item)}*"
 
@@ -110,7 +120,7 @@ class _GlossaryMapper(ItemMapper):
     def _reference(self, ctx: ItemGetValueContext, text: str) -> str:
         if ctx.item.uid not in self._terms:
             return text
-        return f"@ref {self.get_anchor(ctx.item)} \"{text}\""
+        return f"@ref {self.get_anchor(ctx.item)} \"{_link_text(text)}\""
 
     def _get_term(self, ctx: ItemGetValueContext) -> str:
         return self._reference(ctx, ctx.item.view["term"])
@@ -165,3 +175,6 @@ def generate_doxygen_glossary(
     content.prepend(file_block)
     content.prepend_spdx_license_identifier()
     content.write(config.target, beautify=True, formatter=formatter)
+    target = Path(config.target)
+    target.write_text(target.read_text(encoding="utf-8").replace(_SPACE, " "),
+                      encoding="utf-8")
