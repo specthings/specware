@@ -1,0 +1,10 @@
+build-extension-points:
+- sg
+build-path-prefix: sub
+build-type: extension
+enabled-by:
+  not: NOEXT
+links: []
+params:
+  contains-bsps: true
+type: build

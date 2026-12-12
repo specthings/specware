@@ -139,12 +139,15 @@ class _BuildContext:  # pylint: disable=too-few-public-methods
     the build system.
 
     The operators is-directory and is-file take a path relative to the top
-    directory.
+    directory and the path prefix of the extension which contains the item.
     """
 
     def __init__(self, enabled_set: list[str], top_directory: str) -> None:
         self.enabled_set = enabled_set
         self.values: dict[str, Any] = {}
+        self.prefix = ""
+        self.bsp: Item | None = None
+        self.bsp_extension_is_reached = False
         variables = _Variables(self.values, enabled_set)
 
         def _eq(_ops: dict, _enabled_set: EnabledSet, enabled_by: Any) -> bool:
@@ -155,11 +158,13 @@ class _BuildContext:  # pylint: disable=too-few-public-methods
 
         def _is_directory(_ops: dict, _enabled_set: EnabledSet,
                           enabled_by: Any) -> bool:
-            return os.path.isdir(os.path.join(top_directory, enabled_by))
+            return os.path.isdir(
+                os.path.join(top_directory, self.prefix, enabled_by))
 
         def _is_file(_ops: dict, _enabled_set: EnabledSet,
                      enabled_by: Any) -> bool:
-            return os.path.isfile(os.path.join(top_directory, enabled_by))
+            return os.path.isfile(
+                os.path.join(top_directory, self.prefix, enabled_by))
 
         self._ops = IS_ENABLED_OPS | {
             "eq": _eq,
@@ -187,7 +192,50 @@ def _build_dependencies(item: Item, context: _BuildContext) -> list[Item]:
         extension_point = item.map(uid)
         if context.is_enabled(extension_point["enabled-by"]):
             dependencies.append(extension_point)
+    if _contains_bsps(item):
+        context.bsp_extension_is_reached = True
+        if context.bsp is not None:
+            # The build system configures the BSP after the other build items
+            # of the extension which contains it.
+            dependencies.append(context.bsp)
     return dependencies
+
+
+def _contains_bsps(item: Item) -> bool:
+    if item["build-type"] != "extension":
+        return False
+    return bool((item.get("params", None) or {}).get("contains-bsps", False))
+
+
+def _gather_bsp_extensions(item: Item, context: _BuildContext,
+                           seen: set[tuple[str,
+                                           str]], found: set[str]) -> None:
+    key = (item.uid, context.prefix)
+    if key in seen:
+        return
+    seen.add(key)
+    if _contains_bsps(item):
+        found.add(item.uid)
+    _with_prefix(item, context, _gather_bsp_extensions, seen, found)
+
+
+def _path_prefix(item: Item) -> str:
+    if item["build-type"] != "extension":
+        return ""
+    return item.get("build-path-prefix", "")
+
+
+def _with_prefix(item: Item, context: _BuildContext, function: Any, *args:
+                 Any) -> None:
+    prefix = context.prefix
+    item_prefix = _path_prefix(item)
+    if item_prefix:
+        context.prefix = os.path.join(prefix, item_prefix)
+    try:
+        for dependency in _build_dependencies(item, context):
+            function(dependency, context, *args)
+    finally:
+        context.prefix = prefix
 
 
 # The value of an option with one of these first actions is its configured
@@ -205,8 +253,7 @@ def _default_value(item: Item, context: _BuildContext) -> Any:
 
 
 def _enable_by_options(item: Item, context: _BuildContext) -> None:
-    for dependency in _build_dependencies(item, context):
-        _enable_by_options(dependency, context)
+    _with_prefix(item, context, _enable_by_options)
     if item["build-type"] != "option":
         return
     actions = item.get("actions", [])
@@ -225,13 +272,21 @@ def _enable_by_options(item: Item, context: _BuildContext) -> None:
 
 def _gather_source_files(item: Item, context: _BuildContext,
                          base_directory_map: BaseDirectoryMap,
-                         source_files: list[str]) -> None:
-    for dependency in _build_dependencies(item, context):
-        _gather_source_files(dependency, context, base_directory_map,
-                             source_files)
-    source_files.extend(item.get("extra-files", []))
-    _EXTEND_SOURCE_FILES[item["build-type"]](item, base_directory_map,
-                                             source_files)
+                         source_files: list[tuple[str, str]]) -> None:
+    _with_prefix(item, context, _gather_source_files, base_directory_map,
+                 source_files)
+    files: list[str] = list(item.get("extra-files", []))
+    # An item which no mapping matches has the current directory as its base
+    # directory, and the prefix applies to it as well.
+    prefixed_map = [{
+        "source": mapping["source"],
+        "target": os.path.join(mapping["target"], context.prefix)
+    } for mapping in base_directory_map] + [{
+        "source": os.path.abspath(os.sep),
+        "target": context.prefix
+    }]
+    _EXTEND_SOURCE_FILES[item["build-type"]](item, prefixed_map, files)
+    source_files.extend((context.prefix, path) for path in files)
 
 
 _TEST_TYPES = ["test-case", "requirement/functional/action"]
@@ -247,14 +302,45 @@ def _map_test_target_to_item(item_cache: ItemCache) -> dict[str, Item]:
 
 
 def _gather_test_header(item_cache: ItemCache, enabled_set: list[str],
-                        source_files: list[str]) -> None:
+                        source_files: list[tuple[str, str]]) -> None:
     item_by_test_target = _map_test_target_to_item(item_cache)
-    test_headers: list[str] = []
-    for source_file in source_files:
-        item = item_by_test_target.pop(source_file, None)
+    test_headers: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for prefix, source_file in source_files:
+        if (prefix, source_file) in seen:
+            continue
+        seen.add((prefix, source_file))
+        item = item_by_test_target.get(source_file, None)
         if item is not None and item.is_enabled(enabled_set):
-            test_headers.append(item["test-header"]["target"])
+            test_headers.append((prefix, item["test-header"]["target"]))
     source_files.extend(test_headers)
+
+
+def _place_bsp(item_cache: ItemCache, roots: list[Item],
+               context: _BuildContext, arch: str, bsp: str) -> None:
+    bsps: dict[str, dict[str, Item]] = {}
+    for item in item_cache.values():
+        if item["type"] == "build" and item["build-type"] == "bsp":
+            arch_bsps = bsps.setdefault(item["arch"].strip(), {})
+            arch_bsps[item["bsp"].strip()] = item
+    bsp_item = bsps[arch][bsp]
+    seen: set[tuple[str, str]] = set()
+    found: set[str] = set()
+    for root in roots:
+        _gather_bsp_extensions(root, context, seen, found)
+    if len(found) > 1:
+        raise ValueError("the build reaches more than one extension "
+                         f"which contains BSPs: {', '.join(sorted(found))}")
+    if found:
+        bsp_found: set[str] = set()
+        _gather_bsp_extensions(bsp_item, context, set(), bsp_found)
+        if bsp_found:
+            raise ValueError(f"the BSP {bsp_item.uid} depends on the "
+                             "extension which contains it")
+        context.bsp = bsp_item
+    else:
+        roots.insert(0, bsp_item)
+    context.bsp_extension_is_reached = False
 
 
 def gather_build_files(config: dict,
@@ -268,8 +354,16 @@ def gather_build_files(config: dict,
     extend the enabled set, as the configure step of the build does.  The
     optional top directory of the configuration is the directory in which the
     build runs.  It defaults to the current working directory.
+
+    An extension with a path prefix contains the build items of another
+    project.  The files of these items are relative to the path prefix.  The
+    extension which contains the BSPs states this through its parameters.  If
+    the build reaches such an extension, then the BSP of the configuration
+    belongs to it, otherwise the BSP is a build item of the top level.  The
+    default values of the options shall not change whether the build reaches
+    this extension.
     """
-    source_files: list[str] = []
+    source_files: list[tuple[str, str]] = []
     arch = config["arch"]
     bsp = config["bsp"]
     base_directory_map = config["base-directory-map"]
@@ -277,16 +371,16 @@ def gather_build_files(config: dict,
                             config.get("top-directory", os.getcwd()))
     roots = [item_cache[uid] for uid in config["build-uids"]]
     if arch is not None and bsp is not None:
-        bsps: dict[str, dict[str, Item]] = {}
-        for item in item_cache.values():
-            if item["type"] == "build" and item["build-type"] == "bsp":
-                arch_bsps = bsps.setdefault(item["arch"].strip(), {})
-                arch_bsps[item["bsp"].strip()] = item
-        roots.insert(0, bsps[arch][bsp])
+        _place_bsp(item_cache, roots, context, arch, bsp)
     for root in roots:
         _enable_by_options(root, context)
+    if arch is not None and bsp is not None and (
+            context.bsp is not None) != context.bsp_extension_is_reached:
+        raise ValueError("the default values of the options change whether "
+                         "the build reaches the extension which contains "
+                         "the BSPs")
     for root in roots:
         _gather_source_files(root, context, base_directory_map, source_files)
     if test_header:
         _gather_test_header(item_cache, context.enabled_set, source_files)
-    return source_files
+    return [os.path.join(prefix, path) for prefix, path in source_files]

@@ -1,0 +1,15 @@
+build-type: group
+enabled-by: true
+install:
+- source:
+  - sg.h
+- glob: '*.h'
+  source: inc
+links:
+- role: build-dependency
+  uid: subdir
+- role: build-dependency
+  uid: objsubdir
+- role: build-dependency
+  uid: tp
+type: build

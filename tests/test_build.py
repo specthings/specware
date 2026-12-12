@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """ Tests for the build module. """
 
-# Copyright (C) 2020 embedded brains GmbH & Co. KG
+# Copyright (C) 2020, 2026 embedded brains GmbH & Co. KG
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions
@@ -26,6 +26,8 @@
 
 import shutil
 from pathlib import Path
+
+import pytest
 
 from specitems import (ItemCache, SpecYAMLFormatter, item_is_enabled,
                        verify_specification_format)
@@ -70,6 +72,87 @@ def test_build(tmpdir):
         "ts.c", "tc.c", "tc-b.c", "tc-clock-gettime.c", "tc-clock-nanosleep.c",
         "tc-barrier-performance.c", "a", "b", "ghi"
     ]
+
+
+def test_build_path_prefix(tmpdir):
+    item_cache = create_item_cache(tmpdir, "spec-build-prefix")
+    top = Path(tmpdir) / "top"
+    (top / "sub" / "inside").mkdir(parents=True)
+    (top / "sub" / "inc").mkdir()
+    (top / "sub" / "inc" / "inc.h").touch()
+    base = Path(__file__).parent.absolute()
+    build_config = {
+        "arch":
+        "foo",
+        "bsp":
+        "bar",
+        "base-directory-map": [{
+            "source": str(base / "spec-build-prefix"),
+            "target": str(top)
+        }],
+        "build-uids": ["/g"],
+        "bsp-extension":
+        "/ext",
+        "enabled-set": [],
+        "top-directory":
+        str(top)
+    }
+    files = gather_build_files(build_config, item_cache)
+    assert files == [
+        "sub/subdir.c", "sub/ts.c", "sub/sg.h", "sub/inc/inc.h", "sub/bsp.c",
+        "top-extra", "sub/th"
+    ]
+    (top / "sub" / "inside").rmdir()
+    files = gather_build_files(build_config, item_cache, test_header=False)
+    assert files == [
+        "sub/ts.c", "sub/sg.h", "sub/inc/inc.h", "sub/bsp.c", "top-extra"
+    ]
+    build_config["build-uids"] = ["/sg", "/g"]
+    files = gather_build_files(build_config, item_cache)
+    assert files == [
+        "ts.c", "sg.h", "sub/ts.c", "sub/sg.h", "sub/inc/inc.h", "sub/bsp.c",
+        "top-extra", "th", "sub/th"
+    ]
+    build_config["bsp"] = "cycle"
+    with pytest.raises(ValueError, match="depends on the extension"):
+        gather_build_files(build_config, item_cache)
+    build_config["bsp"] = "bar"
+    build_config["build-uids"] = ["/g", "/g"]
+    files = gather_build_files(build_config, item_cache)
+    assert files[-3:] == ["sub/bsp.c", "top-extra", "sub/th"]
+    assert files.count("sub/th") == 1
+    build_config["build-uids"] = ["/g"]
+    build_config["enabled-set"] = ["NOEXT"]
+    files = gather_build_files(build_config, item_cache)
+    assert files == ["bsp.c", "top-extra"]
+    build_config["enabled-set"] = []
+    build_config["build-uids"] = ["/g", "/g2"]
+    with pytest.raises(ValueError, match="more than one extension"):
+        gather_build_files(build_config, item_cache)
+    build_config["build-uids"] = ["/optx", "/g3"]
+    with pytest.raises(ValueError, match="default values of the options"):
+        gather_build_files(build_config, item_cache)
+    build_config["arch"] = None
+    build_config["bsp"] = None
+    assert gather_build_files(build_config, item_cache) == []
+
+
+def test_build_path_prefix_without_map(tmpdir, monkeypatch):
+    item_cache = create_item_cache(tmpdir, "spec-build-prefix")
+    top = Path(tmpdir) / "top"
+    (top / "sub" / "inc").mkdir(parents=True)
+    (top / "sub" / "inc" / "inc.h").touch()
+    monkeypatch.chdir(top)
+    build_config = {
+        "arch": None,
+        "bsp": None,
+        "base-directory-map": [],
+        "build-uids": ["/g"],
+        "enabled-set": [],
+        "top-directory": str(top)
+    }
+    files = gather_build_files(build_config, item_cache, test_header=False)
+    assert files == ["sub/ts.c", "sub/sg.h", "sub/inc/inc.h", "top-extra"]
 
 
 def test_build_operators(tmpdir, monkeypatch):
