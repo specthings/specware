@@ -1,0 +1,9 @@
+build-type: group
+enabled-by: true
+extra-files:
+- top-extra
+install: []
+links:
+- role: build-dependency
+  uid: ext
+type: build

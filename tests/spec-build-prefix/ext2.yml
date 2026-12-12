@@ -1,0 +1,8 @@
+build-extension-points: []
+build-path-prefix: other
+build-type: extension
+enabled-by: true
+links: []
+params:
+  contains-bsps: true
+type: build

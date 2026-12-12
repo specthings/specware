@@ -1,0 +1,9 @@
+arch: foo
+bsp: bar
+build-type: bsp
+enabled-by: true
+install: []
+links: []
+source:
+- bsp.c
+type: build

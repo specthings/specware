@@ -1,0 +1,7 @@
+build-type: group
+enabled-by: true
+install: []
+links:
+- role: build-dependency
+  uid: ext2
+type: build

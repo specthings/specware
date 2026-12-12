@@ -35,6 +35,12 @@ spec-info:
           items of the extension. The directory paths shall be relative to the directory
           of the build extension item file.
         spec-type: list-str
+      params:
+        description: |
+          It shall be an optional set of parameters of the extension.  The parameter
+          ``contains-bsps`` shall be true, if the extension contains the BSPs of the
+          build.  A build configures the BSP of a variant inside this extension.
+        spec-type: any
     description: |
       This set of attributes specifies a build extension. The build items provided by
       the extension are only loaded and accessed if the build extension item is

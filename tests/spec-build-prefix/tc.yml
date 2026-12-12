@@ -1,0 +1,28 @@
+enabled-by: true
+links: []
+test-actions:
+- action-brief: |
+    Brief.
+  action-code: |
+    /* Action */
+  checks: []
+  links: []
+test-brief: Brief.
+test-context: []
+test-context-support: null
+test-description: Description.
+test-header:
+  code: null
+  freestanding: true
+  includes: []
+  local-includes: []
+  run-params: []
+  target: th
+test-includes: []
+test-local-includes: []
+test-setup: null
+test-stop: null
+test-support: null
+test-target: ts.c
+test-teardown: null
+type: test-case
