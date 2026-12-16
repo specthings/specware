@@ -4,7 +4,8 @@ copyrights:
 enabled-by: true
 links: []
 non-functional-type: design
-rationale: null
+rationale: |
+  The validation ${/val/inspected:/spec} inspects the source.
 requirement-type: non-functional
 text: |
   The software product shall be a real-time operating system.
