@@ -656,15 +656,14 @@ def _validate(_item: Item, validated: bool) -> bool:
 
 
 def _prepare_mapper(mapper: ItemMapper) -> None:
+    mapper.add_default_get_value("spec", _get_value_dummy)
     for type_path_key in (
-            "interface:/spec", "glossary/term:/plural", "reference:/cite",
-            "reference:/cite-long", "reference-location:/cite",
-            "reference-location:/cite-long",
+            "glossary/term:/plural", "reference:/cite", "reference:/cite-long",
+            "reference-location:/cite", "reference-location:/cite-long",
             "requirement/functional/action:/text-template",
             "requirement/non-functional/performance-runtime:/environment",
             "requirement/non-functional/performance-runtime:/limit-condition",
-            "requirement/non-functional/performance-runtime:/limit-kind",
-            "requirement:/spec"):
+            "requirement/non-functional/performance-runtime:/limit-kind"):
         mapper.add_get_value(type_path_key, _get_value_dummy)
 
 
