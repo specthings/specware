@@ -1,0 +1,42 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links:
+- role: spec-member
+  uid: root
+spec-description: null
+spec-example: null
+spec-info:
+  dict:
+    attributes:
+      branches:
+        description: |
+          It shall be the list of the branches of the variant.
+        spec-type: verification-code-coverage-branch-name-list
+      enabled-by:
+        description: |
+          It shall be the expression which selects the variant. The expression is
+          evaluated with the enabled set of the package component which aggregates
+          the test results.
+        spec-type: enabled-by
+    description: |
+      This set of attributes specifies a variant of the branches of a line. The
+      first variant of a branch list which the enabled-by expression selects
+      applies. The other variants of the list do not apply.
+    mandatory-attributes: all
+  int:
+    description: |
+      It shall be the `branchno` of the branch. A gcovr report gives this number
+      for a branch of a compiler which provides no basic block identifiers, such as
+      GCC 13 and earlier.
+  str:
+    assert:
+      re: ^[0-9]+-[0-9]+$
+    description: |
+      It shall be the `source_block_id` and the `destination_block_id` of the
+      branch, separated by a hyphen. A gcovr report gives these basic block
+      identifiers for the compilers which provide them, such as GCC 14 and later.
+spec-name: Code Coverage Branch
+spec-type: verification-code-coverage-branch
+type: spec
