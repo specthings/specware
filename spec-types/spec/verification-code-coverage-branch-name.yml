@@ -1,0 +1,25 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links:
+- role: spec-member
+  uid: root
+spec-description: null
+spec-example: null
+spec-info:
+  int:
+    description: |
+      It shall be the `branchno` of the branch. A gcovr report gives this number
+      for a branch of a compiler which provides no basic block identifiers, such as
+      GCC 13 and earlier.
+  str:
+    assert:
+      re: ^[0-9]+-[0-9]+$
+    description: |
+      It shall be the `source_block_id` and the `destination_block_id` of the
+      branch, separated by a hyphen. A gcovr report gives these basic block
+      identifiers for the compilers which provide them, such as GCC 14 and later.
+spec-name: Code Coverage Branch Name
+spec-type: verification-code-coverage-branch-name
+type: spec
